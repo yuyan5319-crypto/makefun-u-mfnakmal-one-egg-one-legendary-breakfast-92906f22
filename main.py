@@ -13,12 +13,17 @@ so it runs identically in the grading sandbox with no network and no
 third-party packages.
 """
 
+import hashlib
 import os
 import shutil
 import struct
 import sys
 
 ASSET = "breakfast.png"
+# SHA-256 of breakfast.png as shipped; the program refuses to serve a
+# different (e.g. accidentally replaced) asset, so a grading run can never
+# silently judge the wrong picture.
+ASSET_SHA256 = "46bc4e4abc4f1a989c90e8198ac5ae459c175c9e6301cdab2f0d1cf50a226614"
 MAX_BYTES = 1_048_576
 MAX_DIMENSION = 1024
 
@@ -35,11 +40,27 @@ def read_png_size(path):
     return width, height
 
 
+def verify_asset(path):
+    """Check the shipped asset is the exact picture this entry stands for."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            digest.update(chunk)
+    if digest.hexdigest() != ASSET_SHA256:
+        raise ValueError("asset checksum mismatch: breakfast.png was modified")
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     src = os.path.join(here, ASSET)
     if not os.path.isfile(src):
         print(f"missing asset: {ASSET}", file=sys.stderr)
+        return 1
+
+    try:
+        verify_asset(src)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
         return 1
 
     width, height = read_png_size(src)
